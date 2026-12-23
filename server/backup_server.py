@@ -222,6 +222,9 @@ class BackupHandler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             self._json(400, {"error": "无效的 Content-Length"})
             return None
+        if length < 0:
+            self._json(400, {"error": "无效的 Content-Length"})
+            return None
         if length == 0:
             return b""
         if length > max_bytes:

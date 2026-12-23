@@ -39,11 +39,11 @@ class WorkProvider extends ChangeNotifier {
 
   Future<void> addRecord(WorkRecord record) async {
     try {
-      // 日期归一到当天 0 点：work_records 上有 UNIQUE(projectId, date)（db v2），
-      // 带时分的时间戳会让「同一天」的两条记录落在不同 date 值上、绕过唯一约束（S3）。
+      // 日期归一到当天 0 点：v4 起允许同一天多条记录，但 date 仍统一存当天
+      // 0 点，统计/筛选按天比较才不会因为时分秒对不上。
       final normalized = _normalizeDay(record);
       final db = await DatabaseHelper.instance.database;
-      // 用 abort 而不是 replace：replace 的 DELETE+INSERT 会绕过同日唯一约束，
+      // 用 abort 而不是 replace：id 冲突时宁可报错，也不要 DELETE+INSERT
       // 把已存在的那条记工静默覆盖掉（金额悄悄变了却没有提示）。
       await db.insert(
         AppConstants.tableWorkRecords,
@@ -56,7 +56,7 @@ class WorkProvider extends ChangeNotifier {
     } on DatabaseException catch (e) {
       debugPrint('添加工时记录失败: $e');
       if (e.isUniqueConstraintError()) {
-        throw StateError('该日期已有记工记录，请直接编辑原记录');
+        throw StateError('记工记录冲突，请刷新后重试');
       }
       rethrow;
     } catch (e) {
@@ -91,7 +91,7 @@ class WorkProvider extends ChangeNotifier {
     } on DatabaseException catch (e) {
       debugPrint('更新工时记录失败: $e');
       if (e.isUniqueConstraintError()) {
-        throw StateError('该日期已有记工记录，请直接编辑原记录');
+        throw StateError('记工记录冲突，请刷新后重试');
       }
       rethrow;
     } catch (e) {

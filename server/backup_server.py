@@ -43,7 +43,8 @@ except ImportError:
 # ─── 配置 ───
 SERVER_DIR = Path(__file__).parent
 DB_FILE = SERVER_DIR / "backups.db"
-MAX_BACKUPS = 10                  # 保留最新 N 份备份
+MAX_BACKUPS = 10                  # 手动备份保留最新 N 份
+MAX_AUTO_BACKUPS = 7              # 自动备份（自动备份_日期.json）保留最新 N 份
 UPLOAD_LIMIT = 50 * 1024 * 1024   # 50MB 上限
 DEFAULT_PORT = 18080
 TOKEN_FILE = SERVER_DIR / ".backup_token"
@@ -318,11 +319,17 @@ class BackupHandler(BaseHTTPRequestHandler):
                     f"INSERT OR REPLACE INTO {TABLE} (name, body, created_at) VALUES (?,?,?)",
                     (name, body_str, now),
                 )
-                # 保留最新 MAX_BACKUPS 份（历史 .vNN 残留一并按时间淘汰）
-                olds = [r[0] for r in conn.execute(
-                    f"SELECT name FROM {TABLE} "
-                    "ORDER BY created_at DESC, name DESC LIMIT -1 OFFSET ?",
-                    (MAX_BACKUPS,)).fetchall()]
+                # 自动/手动分开保留：自动备份按天生成，若与手动共用一个名额，
+                # 几天就能把手动备份（梅花_日期.json）全挤掉。
+                olds = []
+                for cond, keep in (
+                    ("name LIKE '自动备份%'", MAX_AUTO_BACKUPS),
+                    ("name NOT LIKE '自动备份%'", MAX_BACKUPS),
+                ):
+                    olds += [r[0] for r in conn.execute(
+                        f"SELECT name FROM {TABLE} WHERE {cond} "
+                        "ORDER BY created_at DESC, name DESC LIMIT -1 OFFSET ?",
+                        (keep,)).fetchall()]
                 if olds:
                     conn.executemany(f"DELETE FROM {TABLE} WHERE name=?",
                                      [(o,) for o in olds])

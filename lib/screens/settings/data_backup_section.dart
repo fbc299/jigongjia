@@ -564,7 +564,7 @@ class DataManagementSection extends StatelessWidget {
       };
 
       final jsonStr = const JsonEncoder.withIndent('  ').convert(backup);
-      final date = DateFormat('yyyyMMdd').format(DateTime.now());
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final projectNames = projectProvider.projects.map((p) => p.name).join('+');
       final fileName = '${projectNames}_$date.json';
 
@@ -801,7 +801,7 @@ class _NetworkBackupSectionState extends State<NetworkBackupSection> {
           ..._backups.map((b) => ListTile(
             leading: const Icon(Icons.description_outlined),
             title: Text(b['name'] ?? '未知'),
-            subtitle: Text(_formatSize(b['size'] ?? 0)),
+            subtitle: Text('${_formatModified(b['modified'])} · ${_formatSize(b['size'] ?? 0)}'),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -853,6 +853,13 @@ class _NetworkBackupSectionState extends State<NetworkBackupSection> {
     } finally {
       if (mounted) setState(() => _syncBusy = false);
     }
+  }
+
+  /// 备份列表副标题里的修改时间：2026-12-23 06:00（服务端返回 ISO 时间）
+  String _formatModified(dynamic modified) {
+    final dt = DateTime.tryParse('${modified ?? ''}');
+    if (dt == null) return '时间未知';
+    return DateFormat('yyyy-MM-dd HH:mm').format(dt);
   }
 
   String _formatSize(dynamic bytes) {
@@ -1043,7 +1050,7 @@ class _NetworkBackupSectionState extends State<NetworkBackupSection> {
     setState(() => _loading = true);
     try {
       final projects = context.read<ProjectProvider>().projects;
-      final date = DateFormat('yyyyMMdd').format(DateTime.now());
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final projectNames = projects.map((p) => p.name).join('+');
       final backupName = '${projectNames}_$date.json';
 

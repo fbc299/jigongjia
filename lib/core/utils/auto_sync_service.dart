@@ -14,9 +14,9 @@ import 'package:jigongjia/providers/photo_evidence_provider.dart';
 import 'package:jigongjia/core/utils/network_backup.dart';
 import 'package:jigongjia/core/utils/photo_files.dart';
 
-/// 数据变更后自动同步：全量数据固定以「自动备份_最新.json」为文件名上传，
-/// 每次同步直接覆盖服务端同名备份，服务端只保留这一份最新自动备份。
-/// 历史版本由服务端数据库层每小时快照保障。
+/// 数据变更后自动同步：全量数据以「自动备份_2026-12-23.json」为文件名上传，
+/// 同一天多次同步覆盖同一份，跨天生成新的一份，一眼能看出是哪天的备份。
+/// 服务端保留最近 7 份自动备份，手动备份单独保留、不被自动备份挤掉。
 ///
 /// 触发方式（v1.1.29 起）：任何数据 provider 变动都会 [markDirty]，
 /// 30 秒内的多次变动只上传一次（debounce）。以前只有「新增记工」才同步，
@@ -144,8 +144,9 @@ class AutoSyncService {
       }
 
       final now = DateTime.now();
-      // 固定文件名：服务端同名覆盖，只保留最新一份自动备份。
-      const name = '自动备份_最新.json';
+      // 文件名带日期：同日覆盖、跨天新建，列表里一眼看出是哪天的。
+      final name =
+          '自动备份_${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.json';
 
       final data = json.encode({
         'version': 1,

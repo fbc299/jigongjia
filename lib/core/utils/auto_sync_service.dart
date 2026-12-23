@@ -62,7 +62,7 @@ class AutoSyncService {
     _note = note;
     _photo = photo;
 
-    for (final notifier in <ChangeNotifier?>[work, borrow, settlement, expense, note, photo]) {
+    for (final notifier in <ChangeNotifier?>[projects, work, borrow, settlement, expense, note, photo]) {
       notifier?.addListener(markDirty);
     }
   }
@@ -118,10 +118,18 @@ class AutoSyncService {
     required NoteProvider note,
     required PhotoEvidenceProvider photo,
   }) async {
-    // 连点保存/快速补录时会连续触发：上一次还没传完就跳过，别并发上传同一份数据
-    if (_syncing) return '';
+    // 连点保存/快速补录时会连续触发：上一次还没传完就别并发上传同一份数据，
+    // 但不能把这次变动丢掉——标脏并排一次重试，否则会出现「以为备份了其实没有」。
     final last = _lastSyncAt;
-    if (last != null && DateTime.now().difference(last) < _minInterval) return '';
+    if (_syncing ||
+        (last != null && DateTime.now().difference(last) < _minInterval)) {
+      _dirty = true;
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(_minInterval, () {
+        if (_dirty) syncNow();
+      });
+      return '';
+    }
     _syncing = true;
     try {
       final service = NetworkBackupService();

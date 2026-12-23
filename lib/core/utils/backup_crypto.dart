@@ -133,6 +133,17 @@ class BackupCrypto {
     final macBytes = base64.decode(map['mac'] as String);
     final data = base64.decode(map['data'] as String);
     final iter = (map['iterations'] as num?)?.toInt() ?? iterations;
+    // 外壳里的参数来自文件本身，不可信：iterations 过大能让解密卡死，
+    // salt/iv/mac 长度异常或密文不是整块都说明文件已损坏/被篡改。
+    if (iter < 1 || iter > 600000) {
+      throw const FormatException('备份参数非法（iterations 超出范围）');
+    }
+    if (salt.length != 16 || iv.length != _blockSize || macBytes.length != 32) {
+      throw const FormatException('备份参数非法（salt/iv/mac 长度异常）');
+    }
+    if (data.isEmpty || data.length % _blockSize != 0) {
+      throw const FormatException('备份数据损坏（密文长度非法）');
+    }
 
     final derived = _pbkdf2(passphrase, salt, iter);
     final encKey = Uint8List.sublistView(derived, 0, 32);

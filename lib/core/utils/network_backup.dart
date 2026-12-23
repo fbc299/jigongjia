@@ -226,7 +226,7 @@ class NetworkBackupService {
       final code = int.tryParse(match.group(1) ?? '') ?? 0;
       return code >= 400 && code < 500;
     }
-    return e is StateError; // 例如「备份已加密但没填口令」
+    return e is StateError || e is BackupAuthException; // 例如「备份已加密但没填口令」/ 口令失效
   }
 
   Future<bool> ping() async {
@@ -269,12 +269,10 @@ class NetworkBackupService {
           cosOk: data['cos_ok'] as bool?,
         );
       }
-      // 服务端返回 4xx/5xx：服务器侧失败（存储桶无从谈起）
-      return BackupUploadResult(
-        name: backupName ?? '',
-        serverOk: false,
-        cosOk: null,
-      );
+      // 非 200 必须抛错而不是直接返回失败结果，否则外层 _retry 永远等不到
+      // 异常，5xx 也不会重试。401 与 list/download 一致，抛明确的鉴权异常。
+      if (resp.statusCode == 401) throw const BackupAuthException();
+      throw Exception('上传失败: HTTP ${resp.statusCode}');
     });
     } catch (e) {
       debugPrint('上传备份失败: $e');
